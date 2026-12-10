@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>joule</title>
+<style>
+:root{
+  --bg:#060709; --panel:#0c0e12; --line:#1a1d24; --ink:#f2f3f5; --mute:#7c8290; --dim:#3d424d;
+  --volt:#ffd60a; --cpu:#4cc2ff; --gpu:#ffd60a; --ram:#c77dff; --ane:#3ddc84; --etc:#596070;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace; --sans:-apple-system,"SF Pro Display","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);overflow:hidden;
+  background-image:radial-gradient(1200px 600px at 18% -10%,rgba(255,214,10,.07),transparent 60%),
+    linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+  background-size:auto,44px 44px,44px 44px}
+.app{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);grid-template-rows:auto 1fr;height:100vh}
+header{grid-column:1/3;display:flex;align-items:center;gap:26px;padding:16px 28px;border-bottom:1px solid var(--line)}
+.logo{font:800 22px/1 var(--sans);letter-spacing:-.02em;display:flex;align-items:center;gap:9px}
+.logo svg{width:20px;height:24px;filter:drop-shadow(0 0 8px rgba(255,214,10,.7))}
+.stat{font:500 12px/1 var(--mono);color:var(--mute);letter-spacing:.06em;text-transform:uppercase}
+.stat b{color:var(--ink);font-weight:600;font-size:15px;margin-left:8px;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.live{margin-left:auto;display:flex;align-items:center;gap:8px}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ane);box-shadow:0 0 10px var(--ane);animation:pulse 1.6s infinite}
+.live.off i{background:#ff453a;box-shadow:0 0 10px #ff453a;animation:none}
+@keyframes pulse{50%{opacity:.35}}
+
+/* left: the meter */
+.meter{padding:30px 28px 24px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
+.kicker{font:600 11px/1 var(--mono);letter-spacing:.22em;color:var(--mute);text-transform:uppercase}
+.watts{display:flex;align-items:baseline;gap:14px;margin:10px 0 2px}
+.watts strong{font:200 clamp(92px,11.5vw,168px)/.9 var(--sans);letter-spacing:-.045em;font-variant-numeric:tabular-nums;
+  background:linear-gradient(180deg,#fff 20%,#ffe873 75%,var(--volt));-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 0 28px rgba(255,214,10,.22))}
+.watts span{font:300 44px/1 var(--sans);color:var(--volt)}
+.sub{font:500 13px/1.5 var(--mono);color:var(--mute)}
+.sub b{color:var(--ink);font-weight:600}
+.chart{position:relative;flex:1;min-height:160px;margin:22px 0 18px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.bars{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.bar{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 13px 11px;position:relative;overflow:hidden}
+.bar em{position:absolute;left:0;bottom:0;height:3px;background:var(--c);box-shadow:0 0 12px var(--c);width:0;transition:width .45s ease}
+.bar .kicker{display:flex;align-items:center;gap:7px;font-size:10px}
+.bar .kicker::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--c)}
+.bar b{display:block;font:500 22px/1 var(--mono);margin-top:9px;font-variant-numeric:tabular-nums}
+.bar b small{font-size:12px;color:var(--mute);margin-left:3px}
+
+/* right: the answers */
+.feed{display:flex;flex-direction:column;min-height:0}
+.cards{flex:1;overflow-y:auto;padding:22px 26px 8px;display:flex;flex-direction:column;gap:14px;scrollbar-width:none}
+.empty{margin:auto;text-align:center;color:var(--dim);font:500 14px/1.9 var(--mono)}
+.card{background:linear-gradient(180deg,#0f1116,#0b0d11);border:1px solid var(--line);border-radius:14px;padding:16px 18px 15px;position:relative;animation:in .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{opacity:0;transform:translateY(-14px) scale(.985)}}
+.card.run{border-color:rgba(255,214,10,.55);box-shadow:0 0 0 1px rgba(255,214,10,.12),0 0 42px rgba(255,214,10,.1)}
+.card.run::after{content:"";position:absolute;left:14px;right:14px;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--volt),transparent);background-size:200% 100%;animation:scan 1.4s linear infinite}
+@keyframes scan{from{background-position:200% 0}to{background-position:-200% 0}}
+.top{display:flex;align-items:center;gap:10px}
+.badge{font:700 10px/1 var(--mono);letter-spacing:.14em;padding:5px 8px;border-radius:5px;background:#1b1e26;color:#cfd3dc;text-transform:uppercase}
+.badge.claude{background:#d97757;color:#1a0e09}
+.model{font:500 12px/1 var(--mono);color:var(--mute)}
+.j{margin-left:auto;font:300 40px/1 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:var(--volt);text-shadow:0 0 22px rgba(255,214,10,.35)}
+.j small{font:500 15px/1 var(--mono);margin-left:5px;letter-spacing:0}
+.prompt{font:500 15px/1.5 var(--sans);margin:11px 0 0;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.prompt::before{content:"› ";color:var(--volt)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.tools:empty{display:none}
+.tool{font:500 11px/1 var(--mono);color:#aeb4c0;border:1px solid var(--line);border-radius:5px;padding:5px 7px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:in .3s}
+.tool b{color:var(--cpu);font-weight:600;margin-right:6px}
+.text{font:400 12.5px/1.6 var(--mono);color:#9aa1ad;margin-top:10px;max-height:5.3em;overflow:hidden;white-space:pre-wrap;word-break:break-word;
+  -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent)}
+.text:empty{display:none}
+.card.run .text{display:flex;flex-direction:column-reverse}
+.foot{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line);font:500 11.5px/1 var(--mono);color:var(--mute)}
+.foot b{color:var(--ink);font-weight:600}
+.split{display:flex;height:4px;border-radius:2px;overflow:hidden;margin-top:11px;background:#15181e}
+.split i{display:block;height:100%}
+form{display:flex;gap:10px;padding:14px 26px 20px;border-top:1px solid var(--line);background:linear-gradient(180deg,transparent,rgba(0,0,0,.4))}
+input,select,button{font:500 14px/1 var(--sans);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 14px;outline:none}
+input{flex:1;min-width:0}input:focus{border-color:rgba(255,214,10,.6);box-shadow:0 0 0 3px rgba(255,214,10,.12)}
+select{font-family:var(--mono);font-size:12px;color:var(--mute);max-width:150px}
+button{background:var(--volt);border-color:var(--volt);color:#141000;font-weight:700;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+@media (max-width:900px){body{overflow:auto}.app{display:block;height:auto}.meter{border-right:0}.cards{max-height:none}.bars{grid-template-columns:repeat(3,1fr)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><svg viewBox="0 0 20 24"><path d="M11.5 0 1 13.5h7L6.5 24 19 9.5h-7.5z" fill="#ffd60a"/></svg>joule</div>
+    <span class="stat">session<b id="session">0 J</b></span>
+    <span class="stat">idle<b id="idle">– W</b></span>
+    <span class="stat">answers<b id="count">0</b></span>
+    <span class="stat live" id="live"><i></i><span>live</span></span>
+  </header>
+
+  <section class="meter">
+    <span class="kicker">This Mac's chip, right now</span>
+    <div class="watts"><strong id="w">0.0</strong><span>W</span></div>
+    <p class="sub">peak <b id="peak">0.0 W</b> &nbsp;·&nbsp; 1 W = 1 joule every second</p>
+    <div class="chart"><canvas id="cv"></canvas></div>
+    <div class="bars" id="bars"></div>
+  </section>
+
+  <section class="feed">
+    <div class="cards" id="cards"><p class="empty" id="empty">Ask the local model below,<br>or work in Claude Code with the joule hooks on.<br>Every answer shows up here with its energy.</p></div>
+    <form id="ask">
+      <input id="q" placeholder="Ask the local model…" autocomplete="off">
+      <select id="model" aria-label="Model"></select>
+      <button>Ask ⚡</button>
+    </form>
+  </section>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const PARTS = [['gpu','GPU','--gpu'],['cpu','CPU','--cpu'],['dram','Memory','--ram'],['ane','Neural','--ane'],['other','Other','--etc']];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmtJ = j => j >= 10000 ? [(j / 1000).toFixed(1), 'kJ'] : j >= 100 ? [j.toFixed(0), 'J'] : [j.toFixed(1), 'J'];
+const esc = s => s.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+
+$('bars').innerHTML = PARTS.map(([k, n, c]) => `<div class="bar" style="--c:var(${c})"><span class="kicker">${n}</span><b id="b-${k}">0.0<small>W</small></b><em id="e-${k}"></em></div>`).join('');
+
+/* ── live chart: stacked watts over the last 60 s ── */
+const cv = $('cv'), g = cv.getContext('2d'), N = 120;
+let hist = [], shown = 0, target = 0, peak = 0, ceil = 8, slide = 0, lastPush = performance.now();
+function size() { const d = Math.min(devicePixelRatio || 1, 2); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; g.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener('resize', size); size();
+function draw(now) {
+  shown += (target - shown) * .14; $('w').textContent = shown.toFixed(1);
+  const W = cv.clientWidth, H = cv.clientHeight, padB = 20, h = H - padB;
+  const max = Math.max(8, ...hist.map(s => s.total)) * 1.18; ceil += (max - ceil) * .08;
+  slide = Math.min(1, (now - lastPush) / 500);
+  const X = i => W - (hist.length - 1 - i + slide) * (W / (N - 2)), Y = v => h - v / ceil * h;
+  g.clearRect(0, 0, W, H);
+  g.font = '500 10.5px ui-monospace,Menlo,monospace'; g.textBaseline = 'middle';
+  const step = ceil > 40 ? 20 : ceil > 16 ? 10 : ceil > 8 ? 5 : 2;
+  for (let v = step; v < ceil; v += step) { g.strokeStyle = 'rgba(255,255,255,.06)'; g.beginPath(); g.moveTo(0, Y(v)); g.lineTo(W, Y(v)); g.stroke(); g.fillStyle = '#4a505c'; g.fillText(v + ' W', 4, Y(v) - 8); }
+  if (hist.length > 1) {
+    const order = ['other', 'ane', 'dram', 'cpu', 'gpu'], base = hist.map(() => 0);
+    for (const k of order) {
+      const c = css(PARTS.find(p => p[0] === k)[2]);
+      g.beginPath(); hist.forEach((s, i) => g.lineTo(X(i), Y(base[i] + s[k])));
+      for (let i = hist.length - 1; i >= 0; i--) g.lineTo(X(i), Y(base[i]));
+      g.closePath(); g.globalAlpha = k === 'gpu' ? .34 : .5; g.fillStyle = c; g.fill(); g.globalAlpha = 1;
+      hist.forEach((s, i) => base[i] += s[k]);
+    }
+    g.beginPath(); hist.forEach((s, i) => g.lineTo(X(i), Y(s.total)));
+    g.strokeStyle = css('--volt'); g.lineWidth = 2; g.shadowColor = css('--volt'); g.shadowBlur = 16; g.lineJoin = 'round'; g.stroke(); g.shadowBlur = 0;
+    const l = hist.at(-1); g.beginPath(); g.arc(X(hist.length - 1), Y(l.total), 4, 0, 7); g.fillStyle = '#fff'; g.fill();
+  }
+  g.fillStyle = '#4a505c'; g.fillText('60 s ago', 4, H - 8); g.textAlign = 'right'; g.fillText('now', W - 4, H - 8); g.textAlign = 'left';
+  for (const c of live.values()) { c.j += (c.target - c.j) * .16; paintJ(c); }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ── answer cards ── */
+const live = new Map(), cards = new Map();
+let answers = 0;
+function paintJ(c) { const [n, u] = fmtJ(c.j); c.el.querySelector('.j').innerHTML = `${n}<small>${u}</small>`; }
+function start(d) {
+  $('empty')?.remove();
+  const el = document.createElement('article'); el.className = 'card run'; el.id = d.id;
+  el.innerHTML = `<div class="top"><span class="badge ${d.kind}">${d.kind === 'claude' ? 'Claude Code' : 'Ollama'}</span><span class="model">${esc(d.kind === 'claude' ? '' : d.model)}</span><span class="j">0.0<small>J</small></span></div>
+    <p class="prompt">${esc(d.prompt || '')}</p><div class="tools"></div><div class="text"><span></span></div><div class="split"></div><div class="foot"><span>measuring…</span></div>`;
+  $('cards').prepend(el);
+  const c = {el, j: 0, target: 0, kind: d.kind}; live.set(d.id, c); cards.set(d.id, c);
+}
+function end(d) {
+  const c = cards.get(d.id); if (!c) return;
+  live.delete(d.id); c.el.classList.remove('run'); c.j = d.j; paintJ(c);
+  if (d.text != null) c.el.querySelector('.text').innerHTML = `<span>${esc(d.text.trim())}</span>`;
+  const total = d.parts.total || 1;
+  c.el.querySelector('.split').innerHTML = PARTS.map(([k, , v]) => `<i style="width:${d.parts[k] / total * 100}%;background:var(${v})"></i>`).join('');
+  const bits = [`<b>${(d.j / d.s).toFixed(1)} W</b> avg`, `<b>${d.s.toFixed(1)} s</b>`];
+  if (d.tokens) bits.unshift(`<b>${d.tokens}</b> tokens`, `<b>${(d.j / d.tokens).toFixed(2)}</b> J/token`);
+  bits.push(`<b>${fmtJ(d.net).join(' ')}</b> above idle`, `<b>${(d.j / 3.6).toFixed(d.j < 36 ? 2 : 0)} mWh</b>`, `10 W LED for <b>${(d.j / 10).toFixed(1)} s</b>`);
+  if (d.load > .5) bits.push(`incl. <b>${d.load.toFixed(1)} s</b> model load`);
+  if (d.model) c.el.querySelector('.model').textContent = d.model;
+  if (d.model && /^claude/i.test(d.model)) bits.push('Mac side only: the model ran in the cloud');
+  c.el.querySelector('.foot').innerHTML = bits.map(b => `<span>${b}</span>`).join('');
+  $('count').textContent = ++answers;
+}
+
+/* ── events from joule serve ── */
+function connect() {
+  const es = new EventSource('/events');
+  const on = (name, fn) => es.addEventListener(name, e => fn(JSON.parse(e.data)));
+  es.onopen = () => { $('live').classList.remove('off'); $('live').lastChild.textContent = 'live'; };
+  es.onerror = () => { $('live').classList.add('off'); $('live').lastChild.textContent = 'offline'; es.close(); setTimeout(connect, 1500); };
+  on('power', d => {
+    hist.push(d.w); if (hist.length > N) hist.shift(); lastPush = performance.now();
+    target = d.w.total; peak = Math.max(peak, d.w.total); $('peak').textContent = peak.toFixed(1) + ' W';
+    $('idle').textContent = d.idle.toFixed(1) + ' W'; $('session').textContent = fmtJ(d.session).join(' ');
+    for (const [k] of PARTS) { $('b-' + k).firstChild.textContent = d.w[k].toFixed(1); $('e-' + k).style.width = Math.min(100, d.w[k] / Math.max(1, d.w.total) * 100) + '%'; }
+  });
+  on('start', d => { if (!cards.has(d.id)) start(d); });
+  on('tick', d => { const c = live.get(d.id); if (c) c.target = d.j; });
+  on('token', d => { const c = live.get(d.id); if (c) c.el.querySelector('.text span').textContent += d.text; });
+  on('tool', d => { const c = cards.get(d.id); if (c) c.el.querySelector('.tools').insertAdjacentHTML('beforeend', `<span class="tool"><b>${esc(d.name)}</b>${esc(d.detail)}</span>`); });
+  on('end', end);
+}
+connect();
+
+fetch('/models').then(r => r.json()).then(list => { $('model').innerHTML = list.map(m => `<option>${esc(m)}</option>`).join('') || '<option value="">no models</option>'; }).catch(() => {});
+$('ask').addEventListener('submit', e => {
+  e.preventDefault(); const prompt = $('q').value.trim(); if (!prompt) return;
+  fetch('/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt, model: $('model').value})});
+  $('q').value = '';
+});
+</script>
+</body>
+</html>
